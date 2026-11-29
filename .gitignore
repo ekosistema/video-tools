@@ -1,0 +1,17 @@
+# Archivos de trabajo locales (no forman parte del repo)
+CLAUDE.md
+ROADMAP.md
+.claude/
+
+# Temporales / SO
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# Salidas de pruebas manuales
+README_clips/
+
+# Release artifacts built by scripts/release.sh
+release/
+reports/

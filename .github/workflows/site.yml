@@ -1,0 +1,42 @@
+name: Site
+
+# The site is hosted on Cloudflare Pages, which builds it by itself (see html/README.md).
+# This workflow only gates changes: it builds the page exactly like Cloudflare does and
+# runs the checks (version, module list, same-origin only, CSP and headers).
+
+on:
+  push:
+    branches: [main]
+    paths: ['html/**', 'VERSION', 'modules/**', 'tests/bats/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['html/**', 'VERSION', 'modules/**', 'tests/bats/**', '.github/workflows/site.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: html
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: html/.node-version
+          cache: npm
+          cache-dependency-path: html/package-lock.json
+
+      - run: npm ci
+
+      - name: Build
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: npm run build
+
+      - name: Check
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: npm run check

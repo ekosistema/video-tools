@@ -1,2 +1,9 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Scripts and completions always use LF (CRLF breaks the shebang and heredocs)
+*.sh text eol=lf
+*.bash text eol=lf
+*.bats text eol=lf
+bin/video-tools text eol=lf
+completions/_video-tools text eol=lf

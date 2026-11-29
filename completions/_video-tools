@@ -1,0 +1,230 @@
+#compdef video-tools
+# Video Tools 3.0 — Zsh completions
+# Source or symlink into your $fpath:
+#   ln -s /path/to/completions/_video-tools /usr/share/zsh/site-functions/_video-tools
+
+local -a global_opts
+global_opts=(
+    '(-v --verbose)'{-v,--verbose}'[Enable verbose output]'
+    '(-q --quiet)'{-q,--quiet}'[Suppress non-error output]'
+    '--no-color[Disable colored output]'
+    '--dry-run[Show what would be done without executing]'
+    '--json[Machine-readable JSON output]'
+    '--pipe[Output result path for chaining]'
+    '--parallel[Process N files simultaneously]:jobs:(1 2 4 8 16)'
+    '(-r --recursive)'{-r,--recursive}'[Also process sub-folders]'
+    '--force[Overwrite an existing output without asking]'
+    '--hwaccel[Encode on the GPU]:kind:(off auto nvenc videotoolbox qsv)'
+    '--out-dir[Save default-named outputs in DIR]:directory:_files -/'
+    '(-V --version)'{-V,--version}'[Show version]'
+    '(-h --help)'{-h,--help}'[Show help]'
+)
+
+local -a all_commands
+all_commands=(
+    split:"Split video into segments"
+    merge:"Merge multiple videos"
+    remove-audio:"Remove audio track"
+    extract-audio:"Extract WAV audio"
+    randomize:"Glitch-art shuffle"
+    convert-prores:"Convert ProRes to MP4"
+    trim:"Trim a segment by start/end time"
+    speed:"Change playback speed"
+    compress:"Compress by CRF or target size"
+    crop:"Crop to pixel dimensions"
+    resize:"Resize/scale video"
+    stabilize:"2-pass vidstab deshake"
+    thumbnail:"Extract thumbnail frames"
+    info:"Show codec, size, fps and duration"
+    gif:"Convert to animated GIF or WebP"
+    rotate:"Rotate or flip a video"
+    watermark:"Overlay a logo or image"
+    subtitles:"Add or burn in subtitles"
+    normalize-audio:"Normalize loudness (EBU R128)"
+    remove-silence:"Cut silent sections"
+    watch:"Watch directory and auto-process"
+    run-job:"Execute a job file"
+    preset:"Save/load/list/delete presets"
+    config:"Show or set configuration"
+    history:"Show recent operations (--rerun N, --clear)"
+    doctor:"Check dependencies"
+)
+
+_video_tools() {
+    local curcontext="$curcontext" state line
+    typeset -A opt_args
+
+    _arguments -C \
+        $global_opts \
+        '1: :->command' \
+        '*: :->args'
+
+    case "$state" in
+        command)
+            _describe 'command' all_commands
+            ;;
+        args)
+            case "$words[1]" in
+                split)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-t --time)'{-t,--time}'[Segment duration in seconds]:seconds:(10 15 30 60 120)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                merge|remove-audio|extract-audio|randomize|convert-prores)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                trim)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-s --start)'{-s,--start}'[Start time]:time:(00:10 00:30 01:00 10 30 60)' \
+                        '(-e --end)'{-e,--end}'[End time]:time:(00:30 01:00 02:00 30 60 120)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                speed)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-f --factor)'{-f,--factor}'[Speed factor]:factor:(0.25 0.5 1.5 2.0 4.0 8.0)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                compress)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-q --quality)'{-q,--quality}'[CRF quality 0-51]:crf:(18 23 28 35 42)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--target-size[Target file size]:size:(10M 25M 50M 100M)' \
+                        '--h265[Use H.265 codec]' \
+                        '--no-h265[Force H.264 even if prefer-h265 is set]' \
+                        '--preset[Encoding preset]:preset:(ultrafast fast medium slow veryslow)' \
+                        '--profile[Ready-made settings]:profile:(web whatsapp discord archive)' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                info)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Media file or folder]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                gif)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input video]:file:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '-s[Start time]:time:' '-e[End time]:time:' \
+                        '--fps[Frames per second]:fps:(8 10 12 15 24 30)' \
+                        '--width[Width in pixels]:width:(240 320 480 640 800 0)' \
+                        '--format[Output format]:format:(gif webp)'
+                    ;;
+                rotate)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input video]:file:_files' \
+                        '-a[Angle or flip]:angle:(90 180 270 hflip vflip)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files'
+                    ;;
+                watermark)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input video]:file:_files' \
+                        '-w[Watermark image]:image:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--position[Corner]:position:(tl tr bl br center)' \
+                        '--margin[Margin in pixels]:px:' \
+                        '--size[Width in percent of the video]:pct:(10 15 20 30)' \
+                        '--opacity[Opacity 0.1-1]:opacity:(0.3 0.5 0.8 1)'
+                    ;;
+                subtitles)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input video]:file:_files' \
+                        '-s[Subtitle file]:file:_files -g "*.{srt,vtt,ass}"' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--burn[Burn into the picture]' \
+                        '--lang[Track language]:lang:(eng spa fra deu ita por)'
+                    ;;
+                normalize-audio)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file]:file:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--target[Target LUFS]:lufs:(-14 -16 -23)' \
+                        '--true-peak[Max true peak dB]:db:' \
+                        '--lra[Loudness range]:lu:'
+                    ;;
+                remove-silence)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input video]:file:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--threshold[Silence level in dB]:db:(-30 -35 -40 -50)' \
+                        '--min-silence[Shortest silence in seconds]:seconds:(0.3 0.5 1 2)' \
+                        '--padding[Seconds kept around speech]:seconds:(0 0.1 0.2 0.5)'
+                    ;;
+                crop)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-w --width)'{-w,--width}'[Crop width]:width:(640 720 960 1280 1920)' \
+                        '(-h --height)'{-h,--height}'[Crop height]:height:(360 480 720 1080)' \
+                        '(-x --x-offset)'{-x,--x-offset}'[X offset]:x:(0 100 200)' \
+                        '(-y --y-offset)'{-y,--y-offset}'[Y offset]:y:(0 100 200)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files'
+                    ;;
+                resize)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-w --width)'{-w,--width}'[Target width]:width:(480 640 720 1080 1920)' \
+                        '(-h --height)'{-h,--height}'[Target height]:height:(360 480 720 1080)' \
+                        '--keep-ar[Keep aspect ratio]' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                stabilize)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--shakiness[Shakiness 1-10]:shakiness:(1 3 5 7 10)' \
+                        '--accuracy[Accuracy 1-15]:accuracy:(1 5 10 15)' \
+                        '--smoothing[Smoothing 1-30]:smoothing:(5 10 15 20 30)' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                thumbnail)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Input file or folder]:file:_files' \
+                        '(-t --time)'{-t,--time}'[Timestamp]:time:(00:05 00:10 00:30 01:00)' \
+                        '(-s --size)'{-s,--size}'[Size like 320x240]:size:(320x240 640x360 1280x720)' \
+                        '(-o --output)'{-o,--output}'[Output file]:file:_files' \
+                        '--count[Number of thumbnails]:count:(1 3 5 10)' \
+                        '--format[Output format]:format:(jpg png)' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                watch)
+                    _arguments -C \
+                        '(-i --input)'{-i,--input}'[Directory to watch]:dir:_files -/' \
+                        ':module:->watch_modules' \
+                        '*:module args:->args'
+                    ;;
+                preset)
+                    _arguments -C \
+                        '1:action:(save load run list delete)' \
+                        '*:name:->preset_names'
+                    ;;
+                config)
+                    _arguments -C \
+                        '1:action:(show set unset)' \
+                        '*: :->config_keys'
+                    ;;
+                run-job)
+                    _arguments -C \
+                        '1:job file:_files -g "*.{yaml,yml}"'
+                    ;;
+                history)
+                    _arguments '--rerun[Re-run an entry]:number:' '--clear[Clear the history]'
+                    ;;
+                *)
+                    _arguments -C $global_opts
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_video_tools "$@"

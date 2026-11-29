@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
-# Video Tools 2.0
+# Video Tools 3.0
 # Copyright (C) 2025 CeleroLab
 #
 # Description: Module to randomize video clips for glitch effects.
@@ -17,82 +17,67 @@ done
 DIR="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
 PROJECT_ROOT="$(dirname "$DIR")"
 
-if [[ -z "$ENVIRONMENT" ]]; then
-    if [ -f "$PROJECT_ROOT/lib/core.sh" ]; then
-        source "$PROJECT_ROOT/lib/core.sh"
-        source "$PROJECT_ROOT/lib/utils.sh"
-        detect_environment
-    elif [ -f "$DIR/../lib/core.sh" ]; then
-        source "$DIR/../lib/core.sh"
-        source "$DIR/../lib/utils.sh"
-        detect_environment
-    else
-        echo "Error: Libraries not found."
-        exit 1
-    fi
-fi
+[[ -n "$VT_COMMON_LOADED" ]] || source "$PROJECT_ROOT/lib/module_common.sh"
+# A session open during an upgrade keeps old libraries in memory but reads modules from disk
+[ "${VT_LIB_API:-0}" -ge 1 ] || { echo "video-tools was updated while this session was open: please restart it." >&2; exit 1; }
 
 MODULE_NAME="Randomize Video"
 MODULE_DESCRIPTION="Split a video into 1s clips, shuffle them, and merge back."
+MODULE_COMMAND="randomize"
 
 function usage() {
-    echo "Usage: $(basename "$0") [OPTIONS]"
+    echo "Usage: video-tools $MODULE_COMMAND [OPTIONS]"
     echo ""
     echo "Options:"
     echo "  -i <input>    Input video file or folder."
     echo "  -o <output>   Output randomized video file (single file mode only)."
     echo "  -h            Show this help message."
+    echo ""
+    echo "Examples:"
+    echo "  video-tools randomize -i video.mp4 -o glitched.mp4"
+    echo "  video-tools randomize -i folder/"
 }
 
 function randomize_single_file() {
-    local input_path="$1"
-    local output_path="$2"
+    local input_path="$1" output_path="$2"
 
     local shuffler="shuf"
     if [ "$ENVIRONMENT" = "MACOS" ]; then
-      shuffler="gshuf"
-      if ! check_dependency "gshuf"; then
-        die "Error: 'gshuf' is required on macOS. Install it with: brew install coreutils"
-      fi
+        shuffler="gshuf"
+        check_dependency "gshuf" || die "'gshuf' is required on macOS. Install it with: brew install coreutils"
     elif ! command -v shuf &> /dev/null; then
-       die "Error: 'shuf' command not found."
+        die "'shuf' command not found."
     fi
 
-    # Create distinct temp dir per process to allow running in parallel if needed
-    local timestamp=$(date +%s%N)
-    local temp_dir="clips_${timestamp}"
-    mkdir -p "$temp_dir"
-    local list_file="list_${timestamp}.txt"
-    
-    # Ensure cleanup on this function return/exit
-    # (Since we are in a loop, we clean explicitly at end, but trap is safety net)
-    trap 'rm -rf "$temp_dir" "$list_file"' RETURN
+    local base_name
+    base_name=$(basename "$input_path")
+    [ -z "$output_path" ] && output_path=$(vt_default_output "$input_path" randomized "${base_name##*.}")
 
-    log_info "Splitting $(basename "$input_path") into 1-second fragments..."
-    ffmpeg -i "$input_path" -an -c copy -dn -map 0 -segment_time 1 -f segment -reset_timestamps 1 "$temp_dir/out%03d.mp4" -v error -y
+    local temp_dir list_file
+    vt_mktemp -d; temp_dir="$REPLY"
+    vt_mktemp; list_file="$REPLY"
+
+    log_info "Splitting $base_name into 1-second fragments (audio is not kept)..."
+    # The segment muxer writes many files itself, so no single output is managed here
+    if ! run_ffmpeg "" -i "$input_path" -an -c copy -dn -map 0 -segment_time 1 -f segment -reset_timestamps 1 "$temp_dir/out%03d.mp4"; then
+        log_error "Splitting failed for $base_name"
+        return 1
+    fi
 
     log_info "Shuffling clips..."
-    find "$temp_dir" -name '*.mp4' | sort | $shuffler | while read file; do
-      echo "file '$file'" >> "$list_file"
-    done
-
-    if [ -z "$output_path" ]; then
-        local ext="${input_path##*.}"
-        local basename="${input_path%.*}"
-        output_path="${basename}_randomized.${ext}"
-    fi
+    local file abs_file
+    while IFS= read -r file; do
+        abs_file="$(absolutize_path "$file")"
+        abs_file="$(fix_path_for_wsl "$abs_file")"
+        echo "file '${abs_file//\'/\'\\\'\'}'" >> "$list_file"
+    done < <(find "$temp_dir" -name '*.mp4' | sort | $shuffler)
 
     log_info "Concatenating..."
-    ffmpeg -f concat -safe 0 -i "$list_file" -c copy "$output_path" -v error -y
-
-    if [ $? -eq 0 ]; then
-      log_success "Created: $output_path"
-    else
-      log_error "Failed to randomize $input_path"
+    if ! run_ffmpeg "$output_path" -f concat -safe 0 -i "$list_file" -c copy; then
+        log_error "Failed to randomize $input_path"
+        return 1
     fi
-
-    # Explicit cleanup
-    rm -rf "$temp_dir" "$list_file"
+    vt_report_ok "$input_path" "$output_path"
 }
 
 function run_batch_process() {
@@ -100,28 +85,8 @@ function run_batch_process() {
     local output_path="$2"
 
     check_dependency "ffmpeg" "required"
-    
-    input_path=$(fix_path_for_wsl "$input_path")
 
-    if [ ! -e "$input_path" ]; then
-        die "Error: Input '$input_path' does not exist."
-    fi
-
-    if [ -f "$input_path" ]; then
-        randomize_single_file "$input_path" "$output_path"
-    elif [ -d "$input_path" ]; then
-         if [ -n "$output_path" ]; then
-            log_warning "Output argument ignored in batch mode. Files will be saved alongside originals."
-         fi
-         
-         shopt -s nullglob
-         for f in "$input_path"/*.{mp4,MP4,mov,MOV,avi,AVI,mkv,MKV}; do
-            randomize_single_file "$f" ""
-         done
-         shopt -u nullglob
-    else
-        die "Invalid input type."
-    fi
+    vt_run_inputs "$input_path" "$output_path" randomize_single_file
 }
 
 function run_interactive_menu() {
@@ -135,28 +100,32 @@ function module_run() {
     run_interactive_menu
 }
 
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    INPUT=""
-    OUTPUT=""
+function module_run_args() {
+    local INPUT="" OUTPUT=""
 
+    for arg in "$@"; do
+        [ "$arg" = "--help" ] && { usage; exit 0; }
+    done
+
+    OPTIND=1
     while getopts ":i:o:h" opt; do
       case $opt in
         i) INPUT="$OPTARG" ;;
         o) OUTPUT="$OPTARG" ;;
         h) usage; exit 0 ;;
+        :) echo "Option -$OPTARG requires an argument." >&2; usage; exit 1 ;;
         \?) echo "Invalid option: -$OPTARG" >&2; usage; exit 1 ;;
       esac
     done
 
     if [ -n "$INPUT" ]; then
         run_batch_process "$INPUT" "$OUTPUT"
+        vt_status
     else
-        if check_tty; then
-            run_interactive_menu
-        else
-            echo "Error: Non-interactive session detected and no arguments provided."
-            usage
-            exit 1
-        fi
+        vt_no_input_fallback
     fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    module_run_args "$@"
 fi

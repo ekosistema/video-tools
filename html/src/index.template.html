@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video Tools {{VERSION}} | FFmpeg CLI Toolkit by CeleroLab</title>
+  <meta name="description" content="Stop wrestling with FFmpeg flags. Video Tools wraps {{MODULE_COUNT}} video operations (trim, compress, merge, normalize audio, GIFs, subtitles and more) into one consistent command or an interactive menu. Open source, pure Bash, Linux, macOS and WSL.">
+  <meta name="keywords" content="ffmpeg, video tools, cli, bash, video editing, compress video, merge video, normalize audio, gif, subtitles, prores, terminal, open source">
+  <meta name="author" content="CeleroLab">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#020617">
+  <meta name="color-scheme" content="dark">
+
+  <meta property="og:title" content="Video Tools {{VERSION}} — FFmpeg, Simplified">
+  <meta property="og:description" content="Process videos from the terminal without memorizing complex flags. {{MODULE_COUNT}} commands, one interactive menu. Open source, pure Bash.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Video Tools">
+
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Video Tools {{VERSION}} — FFmpeg, Simplified">
+  <meta name="twitter:description" content="Process videos from the terminal without memorizing complex flags. Open source, pure Bash.">
+
+{{CANONICAL_TAGS}}
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230ea5e9'/><text x='16' y='23' font-family='monospace' font-weight='bold' font-size='20' fill='%230f172a' text-anchor='middle'>VT</text></svg>">
+
+  <link href="./output.css" rel="stylesheet">
+
+  <!-- Everything is served from this origin: no third-party fonts, scripts or requests -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+</head>
+<body class="bg-slate-950 text-slate-200 selection:bg-sky-500/30 antialiased font-sans">
+
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:bg-sky-500 focus:text-slate-950 focus:font-bold focus:px-4 focus:py-2 focus:rounded-lg">Skip to content</a>
+
+  <nav id="navbar" class="fixed w-full z-50 bg-slate-950/80 backdrop-blur-xl border-b border-white/5 transition-colors" aria-label="Main navigation">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-2 group" aria-label="Video Tools home">
+        <div class="bg-sky-500 p-1.5 rounded-lg group-hover:bg-sky-400 transition-colors">
+          {{icon:terminal|w-5 h-5 text-slate-950}}
+        </div>
+        <span class="font-extrabold tracking-tight text-xl">VideoTools <span class="text-sky-400">{{VERSION}}</span></span>
+      </a>
+      <div class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-400">
+        <a href="#features" class="nav-link hover:text-sky-400 transition">Features</a>
+        <a href="#install" class="nav-link hover:text-sky-400 transition">Install</a>
+        <a href="#usage" class="nav-link hover:text-sky-400 transition">Usage</a>
+        <a href="#modules" class="nav-link hover:text-sky-400 transition">Modules</a>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="https://github.com/ekosistema/video-tools?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer"
+           class="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-3 py-2 rounded-full border border-white/10 transition text-sm font-medium"
+           aria-label="View on GitHub">
+          {{icon:github|w-3.5 h-3.5}}
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main-content">
+  <header class="relative pt-36 pb-24 px-6 overflow-hidden">
+    <div class="absolute inset-0 bg-gradient-to-b from-sky-500/5 via-transparent to-transparent pointer-events-none" aria-hidden="true"></div>
+    <div class="max-w-5xl mx-auto text-center relative">
+      <div class="inline-flex items-center gap-3 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-bold mb-8">
+        <span class="relative flex h-2 w-2" aria-hidden="true">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
+        </span>
+        v{{VERSION}} &nbsp;·&nbsp; Linux · macOS · WSL
+      </div>
+
+      <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 leading-tight">
+        FFmpeg without the headache.<br>
+        <span class="bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-transparent">One command is all it takes.</span>
+      </h1>
+
+      <p class="text-lg md:text-xl text-slate-400 max-w-3xl mx-auto mb-10 leading-relaxed">
+        <span class="text-slate-200 font-semibold">video-tools</span> wraps {{MODULE_COUNT}} FFmpeg operations into a single command or an interactive menu.
+        Trim, compress, merge, normalize audio, make GIFs, add subtitles&nbsp;—&nbsp;with sensible defaults and nothing to memorize.
+      </p>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
+        <a href="#install"
+           class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-8 py-3.5 rounded-xl transition text-sm flex items-center gap-2 shadow-lg shadow-sky-500/25">
+          {{icon:download|w-4 h-4}}
+          Install Now
+        </a>
+        <a href="https://github.com/ekosistema/video-tools?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer"
+           class="bg-white/5 hover:bg-white/10 border border-white/10 px-8 py-3.5 rounded-xl transition text-sm font-medium flex items-center gap-2">
+          {{icon:github|w-4 h-4}}
+          GitHub
+        </a>
+      </div>
+
+      <div class="max-w-2xl mx-auto group relative">
+        <div class="absolute -inset-1 bg-gradient-to-r from-sky-500 to-indigo-500 rounded-xl blur-lg opacity-20 group-hover:opacity-30 transition duration-1000" aria-hidden="true"></div>
+        <div class="relative flex items-center bg-slate-900 border border-white/10 rounded-xl overflow-hidden" role="group" aria-label="Install command">
+          <div class="flex-1 font-mono text-left px-5 text-sky-300 text-sm overflow-x-auto whitespace-nowrap py-3.5 select-all scrollbar-subtle" tabindex="0">
+            git clone https://github.com/ekosistema/video-tools.git <span class="text-slate-400">&amp;&amp;</span> cd video-tools <span class="text-slate-400">&amp;&amp;</span> ./install.sh
+          </div>
+          <button type="button" data-copy="git clone https://github.com/ekosistema/video-tools.git &amp;&amp; cd video-tools &amp;&amp; ./install.sh"
+                  class="text-slate-400 hover:text-sky-300 p-2 transition sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  aria-label="Copy install command">
+            {{icon:copy|w-3.5 h-3.5}}
+          </button>
+        </div>
+      </div>
+
+      <ul class="flex items-center justify-center gap-6 md:gap-10 mt-10 text-sm text-slate-400 flex-wrap">
+        <li class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
+          Pure Bash — only needs ffmpeg
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-sky-400" aria-hidden="true"></span>
+          {{TEST_COUNT}} automated tests
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true"></span>
+          MIT License — always free
+        </li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="features" class="py-24 px-6 bg-slate-900/50" aria-labelledby="features-title">
+    <div class="max-w-7xl mx-auto">
+      <div class="mb-16 text-center max-w-3xl mx-auto">
+        <span class="text-sky-400 text-sm font-bold tracking-widest uppercase mb-3 block">Features</span>
+        <h2 id="features-title" class="text-3xl md:text-4xl font-extrabold mb-4 tracking-tight">Everything you need, nothing you don't.</h2>
+        <p class="text-slate-400 text-lg">
+          The operations a video editor reaches for, with one consistent interface. No bloat, no config files required.
+        </p>
+      </div>
+      <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:layers|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Two modes, one binary</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Launch the interactive menu for hands-on tasks, or run headless commands in scripts and CI. Same tool, your choice.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:folder-sync|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Process entire folders</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Every command accepts a folder. Add <code class="font-mono text-sky-300">--parallel 4</code> to use all your cores, or <code class="font-mono text-sky-300">-r</code> to walk sub-folders.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:shield-check|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Safe by default</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Outputs are written to a temporary file and renamed on success, existing files are never replaced without <code class="font-mono text-sky-300">--force</code>, and <code class="font-mono text-sky-300">--dry-run</code> shows the exact ffmpeg command.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:braces|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Built for scripts</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Exit codes that mean something, <code class="font-mono text-sky-300">--json</code> results, a replayable history, saved presets and a <code class="font-mono text-sky-300">doctor</code> command that checks your setup.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:scissors|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Social-ready clips</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Split by length, by size (<code class="font-mono text-sky-300">--by-size 25M</code> for upload limits) or at scene changes. Compress with ready-made <code class="font-mono text-sky-300">whatsapp</code>, <code class="font-mono text-sky-300">discord</code> and <code class="font-mono text-sky-300">web</code> profiles.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:gauge|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Audio clean-up</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Normalize loudness to EBU R128 in two passes and cut silent sections without losing audio/video sync.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:shuffle|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Glitch art in one command</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Shuffle 1-second fragments into unpredictable visual effects. Perfect for music videos, intros and content that stops the scroll.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:zap|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Convert and package</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">ProRes to H.264, optimized GIF or WebP, soft or burned-in subtitles, watermarks, rotation. Camera-quality footage, web-friendly size.</p>
+        </div>
+        <div class="p-8 rounded-2xl bg-slate-900 border border-white/5 hover:border-sky-500/30 transition group">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 group-hover:scale-110 transition">
+            {{icon:puzzle|w-5 h-5 text-sky-400}}
+          </div>
+          <h3 class="text-lg font-bold mb-2">Extend without limits</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Copy the template and write one function per file: dry-run, progress, parallel runs and atomic output come with it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="py-24 px-6" aria-labelledby="install-title">
+    <div class="max-w-3xl mx-auto">
+      <div class="mb-12 text-center max-w-2xl mx-auto">
+        <span class="text-sky-400 text-sm font-bold tracking-widest uppercase mb-3 block">Install</span>
+        <h2 id="install-title" class="text-3xl md:text-4xl font-extrabold mb-4 tracking-tight">Ready in seconds.</h2>
+        <p class="text-slate-400 text-lg">Works on Linux, macOS and WSL. You need <code class="text-sky-300 font-mono text-sm bg-sky-500/10 px-1.5 py-0.5 rounded">ffmpeg</code> and bash 4.3+. Run <code class="text-sky-300 font-mono text-sm bg-sky-500/10 px-1.5 py-0.5 rounded">video-tools doctor</code> afterwards to verify.</p>
+      </div>
+
+      <div class="bg-slate-900 rounded-2xl border border-white/10 overflow-hidden">
+        <div class="flex border-b border-white/10" role="tablist" aria-label="Operating system">
+          <button type="button" id="tab-btn-linux" data-tab="linux" class="tab-btn flex-1 px-4 py-3.5 text-sm font-medium text-slate-400 hover:text-slate-200 transition border-b-2 border-transparent" role="tab" aria-selected="false" aria-controls="tab-linux" tabindex="-1">
+            <span class="flex items-center justify-center gap-2">
+              {{icon:terminal|w-4 h-4}}
+              Linux
+            </span>
+          </button>
+          <button type="button" id="tab-btn-macos" data-tab="macos" class="tab-btn flex-1 px-4 py-3.5 text-sm font-medium text-slate-400 hover:text-slate-200 transition border-b-2 border-transparent" role="tab" aria-selected="false" aria-controls="tab-macos" tabindex="-1">
+            <span class="flex items-center justify-center gap-2">
+              {{icon:laptop|w-4 h-4}}
+              macOS
+            </span>
+          </button>
+          <button type="button" id="tab-btn-wsl" data-tab="wsl" class="tab-btn flex-1 px-4 py-3.5 text-sm font-medium text-slate-400 hover:text-slate-200 transition border-b-2 border-transparent" role="tab" aria-selected="false" aria-controls="tab-wsl" tabindex="-1">
+            <span class="flex items-center justify-center gap-2">
+              {{icon:monitor|w-4 h-4}}
+              WSL
+            </span>
+          </button>
+        </div>
+
+        <div id="tab-linux" class="tab-panel p-6" role="tabpanel" aria-labelledby="tab-btn-linux" tabindex="0">
+          <p class="text-xs text-slate-400 font-mono mb-3"># Ubuntu / Debian</p>
+          <div class="flex items-center bg-slate-950 border border-white/5 rounded-xl overflow-hidden group">
+            <div class="flex-1 font-mono text-left px-5 text-sky-300 text-sm overflow-x-auto whitespace-nowrap py-3.5 select-all scrollbar-subtle" tabindex="0">
+              sudo apt install ffmpeg inotify-tools <span class="text-slate-400">&amp;&amp;</span> git clone https://github.com/ekosistema/video-tools.git <span class="text-slate-400">&amp;&amp;</span> cd video-tools <span class="text-slate-400">&amp;&amp;</span> ./install.sh
+            </div>
+            <button type="button" data-copy="sudo apt install ffmpeg inotify-tools &amp;&amp; git clone https://github.com/ekosistema/video-tools.git &amp;&amp; cd video-tools &amp;&amp; ./install.sh"
+                    class="text-slate-400 hover:text-sky-300 p-2 transition sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    aria-label="Copy Linux install command">
+              {{icon:copy|w-3.5 h-3.5}}
+            </button>
+          </div>
+        </div>
+        <div id="tab-macos" class="tab-panel p-6 hidden" role="tabpanel" aria-labelledby="tab-btn-macos" tabindex="0">
+          <p class="text-xs text-slate-400 font-mono mb-3"># Requires Homebrew. macOS ships bash 3.2, so install a newer one.</p>
+          <div class="flex items-center bg-slate-950 border border-white/5 rounded-xl overflow-hidden group">
+            <div class="flex-1 font-mono text-left px-5 text-sky-300 text-sm overflow-x-auto whitespace-nowrap py-3.5 select-all scrollbar-subtle" tabindex="0">
+              brew install ffmpeg coreutils bash <span class="text-slate-400">&amp;&amp;</span> git clone https://github.com/ekosistema/video-tools.git <span class="text-slate-400">&amp;&amp;</span> cd video-tools <span class="text-slate-400">&amp;&amp;</span> ./install.sh
+            </div>
+            <button type="button" data-copy="brew install ffmpeg coreutils bash &amp;&amp; git clone https://github.com/ekosistema/video-tools.git &amp;&amp; cd video-tools &amp;&amp; ./install.sh"
+                    class="text-slate-400 hover:text-sky-300 p-2 transition sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    aria-label="Copy macOS install command">
+              {{icon:copy|w-3.5 h-3.5}}
+            </button>
+          </div>
+        </div>
+        <div id="tab-wsl" class="tab-panel p-6 hidden" role="tabpanel" aria-labelledby="tab-btn-wsl" tabindex="0">
+          <p class="text-xs text-slate-400 font-mono mb-3"># Windows Subsystem for Linux (Ubuntu)</p>
+          <div class="flex items-center bg-slate-950 border border-white/5 rounded-xl overflow-hidden group">
+            <div class="flex-1 font-mono text-left px-5 text-sky-300 text-sm overflow-x-auto whitespace-nowrap py-3.5 select-all scrollbar-subtle" tabindex="0">
+              sudo apt install ffmpeg inotify-tools <span class="text-slate-400">&amp;&amp;</span> git clone https://github.com/ekosistema/video-tools.git <span class="text-slate-400">&amp;&amp;</span> cd video-tools <span class="text-slate-400">&amp;&amp;</span> ./install.sh
+            </div>
+            <button type="button" data-copy="sudo apt install ffmpeg inotify-tools &amp;&amp; git clone https://github.com/ekosistema/video-tools.git &amp;&amp; cd video-tools &amp;&amp; ./install.sh"
+                    class="text-slate-400 hover:text-sky-300 p-2 transition sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    aria-label="Copy WSL install command">
+              {{icon:copy|w-3.5 h-3.5}}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="usage" class="py-24 px-6 bg-slate-900/50" aria-labelledby="usage-title">
+    <div class="max-w-5xl mx-auto">
+      <div class="mb-12 text-center max-w-2xl mx-auto">
+        <span class="text-sky-400 text-sm font-bold tracking-widest uppercase mb-3 block">Usage</span>
+        <h2 id="usage-title" class="text-3xl md:text-4xl font-extrabold mb-4 tracking-tight">Two ways to work.</h2>
+        <p class="text-slate-400 text-lg">Run <code class="font-mono text-sky-300">video-tools</code> on its own for the interactive menu, or give it a command for scripts and automation. Both work on any file or folder.</p>
+      </div>
+
+      <div class="max-w-3xl mx-auto">
+        <div class="bg-slate-900 rounded-2xl overflow-hidden border border-white/10 shadow-xl">
+          <div class="bg-white/5 px-5 py-3 flex items-center gap-2 border-b border-white/10">
+            <div class="w-2.5 h-2.5 rounded-full bg-red-500" aria-hidden="true"></div>
+            <div class="w-2.5 h-2.5 rounded-full bg-amber-500" aria-hidden="true"></div>
+            <div class="w-2.5 h-2.5 rounded-full bg-emerald-500" aria-hidden="true"></div>
+            <span class="ml-3 text-xs text-slate-400 font-mono font-medium">Terminal</span>
+          </div>
+          <div class="p-6 font-mono text-sm leading-relaxed space-y-4">
+            <div>
+              <p class="text-slate-400"># Interactive menu: just run it</p>
+              <p class="text-white">$ video-tools</p>
+            </div>
+            <div>
+              <p class="text-slate-400"># Compress for WhatsApp</p>
+              <p class="text-white">$ video-tools compress -i clip.mp4 --profile whatsapp</p>
+            </div>
+            <div>
+              <p class="text-slate-400"># Trim, frame-exact</p>
+              <p class="text-white">$ video-tools trim -i in.mp4 -s 1m30s -e 2m --reencode</p>
+            </div>
+            <div>
+              <p class="text-slate-400"># Batch a folder in parallel, preview first</p>
+              <p class="text-white">$ video-tools --dry-run --parallel 4 normalize-audio -i ./interviews/</p>
+            </div>
+            <div>
+              <p class="text-slate-400"># Machine-readable results</p>
+              <p class="text-white">$ video-tools --json info -i ./footage/</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="modules" class="py-24 px-6" aria-labelledby="modules-title">
+    <div class="max-w-5xl mx-auto">
+      <div class="mb-12 text-center max-w-2xl mx-auto">
+        <span class="text-sky-400 text-sm font-bold tracking-widest uppercase mb-3 block">Modules</span>
+        <h2 id="modules-title" class="text-3xl md:text-4xl font-extrabold mb-4 tracking-tight">{{MODULE_COUNT_WORD}} modules, zero surprises.</h2>
+        <p class="text-slate-400 text-lg">Each operation is a standalone module. Run them via the menu or directly — your call.</p>
+      </div>
+      <div class="overflow-hidden rounded-2xl border border-white/10">
+        <table class="w-full text-sm">
+          <caption class="sr-only">Available commands and what they do</caption>
+          <thead>
+            <tr class="bg-white/5 border-b border-white/10">
+              <th scope="col" class="text-left px-6 py-4 font-semibold text-slate-300">Module</th>
+              <th scope="col" class="text-left px-6 py-4 font-semibold text-slate-300 hidden sm:table-cell">Command</th>
+              <th scope="col" class="text-left px-6 py-4 font-semibold text-slate-300">What it does</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-white/5">
+{{MODULE_ROWS}}
+          </tbody>
+        </table>
+      </div>
+      <p class="text-slate-400 text-sm mt-6 text-center">Run <code class="font-mono text-sky-300">video-tools &lt;command&gt; --help</code> for the options of each command.</p>
+    </div>
+  </section>
+
+  </main>
+
+  <footer class="py-12 px-6 border-t border-white/5">
+    <div class="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+      <div>
+        <p class="text-slate-400 text-sm">
+          Version {{VERSION}} · <a href="https://github.com/ekosistema/video-tools/blob/main/LICENSE?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">MIT License</a>
+        </p>
+        <p class="text-slate-400 text-xs mt-1">
+          Built by <a href="https://celerolab.com?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">CeleroLab</a>
+        </p>
+      </div>
+      <div class="flex items-center gap-4 text-sm text-slate-400">
+        <a href="https://github.com/ekosistema/video-tools/releases?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">Releases</a>
+        <a href="https://github.com/ekosistema/video-tools/blob/main/CHANGELOG.md?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">Changelog</a>
+        <a href="https://github.com/ekosistema/video-tools/blob/main/SECURITY.md?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">Security</a>
+        <a href="https://github.com/ekosistema/video-tools/issues?utm_source=video-tools-web&amp;utm_medium=webpage&amp;utm_campaign=video-tools" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="fixed bottom-6 right-6 z-50 translate-y-4 opacity-0 transition-all duration-300 pointer-events-none" role="status" aria-live="polite">
+    <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 px-5 py-3 rounded-xl text-sm font-medium backdrop-blur-xl flex items-center gap-2 shadow-xl">
+      {{icon:circle-check|w-4 h-4}}
+      <span id="toast-message">Copied to clipboard!</span>
+    </div>
+  </div>
+
+  <script src="./script.js" defer></script>
+</body>
+</html>

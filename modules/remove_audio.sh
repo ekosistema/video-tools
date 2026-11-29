@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
-# Video Tools 2.0
+# Video Tools 3.0
 # Copyright (C) 2025 CeleroLab
 #
 # Description: Module to remove audio tracks from videos.
@@ -17,28 +17,16 @@ done
 DIR="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
 PROJECT_ROOT="$(dirname "$DIR")"
 
-if [[ -z "$ENVIRONMENT" ]]; then
-    if [ -f "$PROJECT_ROOT/lib/core.sh" ]; then
-        source "$PROJECT_ROOT/lib/core.sh"
-        source "$PROJECT_ROOT/lib/utils.sh"
-        detect_environment
-    else
-         if [ -f "$DIR/../lib/core.sh" ]; then
-            source "$DIR/../lib/core.sh"
-            source "$DIR/../lib/utils.sh"
-            detect_environment
-         else
-            echo "Error: Libraries not found."
-            exit 1
-         fi
-    fi
-fi
+[[ -n "$VT_COMMON_LOADED" ]] || source "$PROJECT_ROOT/lib/module_common.sh"
+# A session open during an upgrade keeps old libraries in memory but reads modules from disk
+[ "${VT_LIB_API:-0}" -ge 1 ] || { echo "video-tools was updated while this session was open: please restart it." >&2; exit 1; }
 
 MODULE_NAME="Remove Audio"
 MODULE_DESCRIPTION="Remove audio track from a video file or all videos in a folder."
+MODULE_COMMAND="remove-audio"
 
 function usage() {
-    echo "Usage: $(basename "$0") [OPTIONS]"
+    echo "Usage: video-tools $MODULE_COMMAND [OPTIONS]"
     echo ""
     echo "Options:"
     echo "  -i <input>    Input file or directory."
@@ -46,9 +34,24 @@ function usage() {
     echo "  -h            Show this help message."
     echo ""
     echo "Examples:"
-    echo "  $(basename "$0") -i input.mp4 -o input_no_audio.mp4"
-    echo "  $(basename "$0") -i /path/to/folder"
-    echo "  $(basename "$0") (Interactive mode)"
+    echo "  video-tools remove-audio -i input.mp4 -o output.mp4"
+    echo "  video-tools remove-audio -i folder/"
+}
+
+function remove_audio_single_file() {
+    local input_path="$1" output_path="$2"
+    local base_name
+    base_name=$(basename "$input_path")
+
+    [ -z "$output_path" ] && output_path=$(vt_default_output "$input_path" no_audio "${base_name##*.}")
+
+    log_info "Removing audio from $base_name..."
+
+    if ! run_ffmpeg "$output_path" -i "$input_path" -an -c copy -dn; then
+        log_error "Failed to remove audio from $base_name"
+        return 1
+    fi
+    vt_report_ok "$input_path" "$output_path"
 }
 
 function run_batch_process() {
@@ -57,45 +60,7 @@ function run_batch_process() {
 
     check_dependency "ffmpeg" "required"
 
-    input_path=$(fix_path_for_wsl "$input_path")
-
-    if [ ! -e "$input_path" ]; then
-        die "Error: Input path '$input_path' does not exist."
-    fi
-
-    if [ -f "$input_path" ]; then
-        if [ -z "$output_path" ]; then
-            local timestamp=$(date +%Y%m%d_%H%M%S)
-            output_path="${input_path%.*}_no_audio_${timestamp}.${input_path##*.}"
-        fi
-        
-        log_info "Removing audio from $input_path..."
-        ffmpeg -i "$input_path" -an -c copy -dn "$output_path" -v error -y
-        
-        if [ $? -eq 0 ]; then
-             echo "$output_path"
-        else
-            die "Failed to remove audio."
-        fi
-
-    elif [ -d "$input_path" ]; then
-         local outdir="$input_path/no_audio"
-         mkdir -p "$outdir"
-         
-         shopt -s nullglob
-         for f in "$input_path"/*.{mp4,MP4,mov,MOV,avi,AVI,mkv,MKV}; do
-            local name=$(basename "$f")
-            log_info "Processing $name..."
-            local timestamp=$(date +%Y%m%d_%H%M%S)
-            
-            ffmpeg -i "$f" -an -c copy -dn "$outdir/${name%.*}_no_audio_${timestamp}.mp4" -v error -y
-         done
-         shopt -u nullglob
-         
-         log_success "Audio-free videos saved in $outdir"
-    else
-        die "Invalid input type."
-    fi
+    vt_run_inputs "$input_path" "$output_path" remove_audio_single_file
 }
 
 function run_interactive_menu() {
@@ -109,33 +74,32 @@ function module_run() {
     run_interactive_menu
 }
 
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    
-    INPUT=""
-    OUTPUT=""
+function module_run_args() {
+    local INPUT="" OUTPUT=""
 
+    for arg in "$@"; do
+        [ "$arg" = "--help" ] && { usage; exit 0; }
+    done
+
+    OPTIND=1
     while getopts ":i:o:h" opt; do
       case $opt in
-        i) INPUT="$OPTARG"
-        ;;
-        o) OUTPUT="$OPTARG"
-        ;;
-        h) usage; exit 0
-        ;;
-        \?) echo "Invalid option: -$OPTARG" >&2; usage; exit 1
-        ;;
+        i) INPUT="$OPTARG" ;;
+        o) OUTPUT="$OPTARG" ;;
+        h) usage; exit 0 ;;
+        :) echo "Option -$OPTARG requires an argument." >&2; usage; exit 1 ;;
+        \?) echo "Invalid option: -$OPTARG" >&2; usage; exit 1 ;;
       esac
     done
 
     if [ -n "$INPUT" ]; then
         run_batch_process "$INPUT" "$OUTPUT"
+        vt_status
     else
-        if check_tty; then
-            run_interactive_menu
-        else
-            echo "Error: Non-interactive session detected and no arguments provided."
-            usage
-            exit 1
-        fi
+        vt_no_input_fallback
     fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    module_run_args "$@"
 fi

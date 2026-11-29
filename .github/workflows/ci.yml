@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg bats shellcheck inotify-tools
+
+      # macOS ships bash 3.2; video-tools needs 4.3+, so put Homebrew's bash first in PATH
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg bats-core shellcheck coreutils bash
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Show versions
+        run: |
+          bash --version | head -n 1
+          ffmpeg -version | head -n 1
+          bats --version
+
+      - name: Syntax check
+        run: |
+          for f in bin/video-tools lib/*.sh modules/*.sh install.sh scripts/*.sh; do bash -n "$f"; done
+
+      # Not blocking yet: shellcheck has never been run on this code base. Remove continue-on-error
+      # once the first run is clean.
+      - name: ShellCheck (errors only, not blocking yet)
+        continue-on-error: true
+        run: shellcheck --severity=error bin/video-tools lib/*.sh modules/*.sh scripts/*.sh
+
+      # The suite runs serially (each test uses its own temp dir, so --jobs can be tried later)
+      - name: Bats
+        run: |
+          mkdir -p reports
+          bats --report-formatter junit --output reports tests/bats
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bats-report-${{ matrix.os }}
+          path: reports/
+          if-no-files-found: ignore

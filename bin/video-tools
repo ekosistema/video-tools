@@ -1,11 +1,9 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
-# Video Tools 2.0
+# Video Tools 3.0
 # Copyright (C) 2025 CeleroLab
 #
-# Description: Main entry point script for Video Tools.
-# Author: CeleroLab
-# License: MIT
+# Description: Main entry point — hybrid CLI/TUI for video manipulation.
 # ==============================================================================
 
 SOURCE="${BASH_SOURCE[0]}"
@@ -16,95 +14,568 @@ while [ -h "$SOURCE" ]; do
 done
 DIR="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
 PROJECT_ROOT="$(dirname "$DIR")"
+# Absolute path of this executable: used to re-invoke ourselves (queue, run-job) without relying on PATH
+VT_BIN="$DIR/$(basename "$SOURCE")"
+export VT_BIN
 
-export LANG=C.UTF-8
-export LC_ALL=C.UTF-8
-
+export LANG=C.UTF-8 2>/dev/null || export LANG=C
+export LC_ALL=C.UTF-8 2>/dev/null || export LC_ALL=C
 unset LD_LIBRARY_PATH
+set -o pipefail
+
+# Requires bash >= 4.3 (associative arrays, namerefs, wait -n). macOS ships 3.2: brew install bash
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 3) )); then
+  echo "[ERROR] video-tools needs bash 4.3 or newer (found $BASH_VERSION). On macOS: brew install bash" >&2
+  exit 1
+fi
 
 source "$PROJECT_ROOT/lib/core.sh"
 source "$PROJECT_ROOT/lib/utils.sh"
-
+source "$PROJECT_ROOT/lib/config.sh"
 detect_environment
+load_config
+source "$PROJECT_ROOT/lib/module_common.sh"
+source "$PROJECT_ROOT/lib/tui.sh"
+
+# ── Module discovery ──────────────────────────────────────────────────────────
 
 MODULES_DIR="$PROJECT_ROOT/modules"
+declare -A MODULE_COMMANDS
 MODULE_FILES=()
 MODULE_NAMES=()
 MODULE_DESCS=()
+MODULE_CMDS=()
+
+# One grep over every module (instead of three per module), parsed in pure bash.
+declare -A _mod_name _mod_desc _mod_cmd
+while IFS= read -r line; do
+    f="${line%%:MODULE_*}"
+    rest="${line#"$f":}"
+    val="${rest#*\"}"
+    val="${val%%\"*}"
+    case "$rest" in
+        MODULE_NAME=*)        _mod_name["$f"]="$val" ;;
+        MODULE_DESCRIPTION=*) _mod_desc["$f"]="$val" ;;
+        MODULE_COMMAND=*)     _mod_cmd["$f"]="$val" ;;
+    esac
+done < <(grep -H '^MODULE_\(NAME\|DESCRIPTION\|COMMAND\)=' "$MODULES_DIR"/*.sh 2>/dev/null)
 
 i=0
 for f in "$MODULES_DIR"/*.sh; do
-  if [ -f "$f" ]; then
-
-    MODULE_NAME=""
-    MODULE_DESCRIPTION=""
-    
-    name=$(grep 'MODULE_NAME=' "$f" | cut -d'"' -f2)
-    desc=$(grep 'MODULE_DESCRIPTION=' "$f" | cut -d'"' -f2)
-    
-    if [ -n "$name" ]; then
-        MODULE_FILES[$i]="$f"
-        MODULE_NAMES[$i]="$name"
-        MODULE_DESCS[$i]="$desc"
-        ((i++))
-    fi
-  fi
+    [ -f "$f" ] || continue
+    [[ "${f##*/}" == _* ]] && continue
+    [ -n "${_mod_name[$f]}" ] || continue
+    MODULE_FILES[$i]="$f"
+    MODULE_NAMES[$i]="${_mod_name[$f]}"
+    MODULE_DESCS[$i]="${_mod_desc[$f]}"
+    MODULE_CMDS[$i]="${_mod_cmd[$f]}"
+    MODULE_COMMANDS["${_mod_cmd[$f]}"]="$f"
+    ((i++))
 done
+unset _mod_name _mod_desc _mod_cmd
 
-function show_usage() {
-  echo -e "${BLUE}Video Tools 2.0${NC}"
-  echo "A modular command-line toolkit for video manipulation."
+# ── Global defaults ───────────────────────────────────────────────────────────
+
+VERBOSE=${VIDEO_TOOLS_VERBOSE:-0}
+QUIET=${VIDEO_TOOLS_QUIET:-0}
+DRY_RUN=0
+# Never inherit these from the environment: only the flags below may turn them on
+VT_FORCE=0
+VT_INTERACTIVE=0
+VT_HWACCEL="${CONFIG_HWACCEL:-auto}"
+VT_HWACCEL_EXPLICIT=0
+[ -n "${CONFIG_HWACCEL:-}" ] && VT_HWACCEL_EXPLICIT=1
+VT_RECURSIVE=0
+HIST_GLOBALS=()
+JSON_MODE=0
+PIPE_MODE=0
+PARALLEL_JOBS=${CONFIG_PARALLEL_JOBS:-0}
+SUBCOMMAND=""
+REMAINING_ARGS=()
+
+# ── Functions ─────────────────────────────────────────────────────────────────
+
+function show_help() {
+  apply_color_mode
+  echo -e "${BLUE}Video Tools ${VERSION}${NC} — Modular CLI toolkit for video manipulation"
   echo ""
-  echo "Usage: video-tools [OPTIONS]"
+  echo "Usage: video-tools [global-options] <command> [command-options]"
   echo ""
-  echo "Options:"
-  echo "  -h, --help    Show this help message and exit."
+  echo "Global Options:"
+  echo "  -h, --help         Show this help message"
+  echo "  -V, --version      Show version information"
+  echo "  -v, --verbose      Enable verbose output"
+  echo "  -q, --quiet        Suppress non-error output"
+  echo "      --no-color     Disable colored output"
+  echo "      --dry-run      Show what would be done without executing"
+  echo "      --json         Machine-readable JSON output"
+  echo "      --pipe         Output result path for chaining"
+  echo "      --parallel N   Process N files simultaneously"
+  echo "      --force        Overwrite an existing output file without asking"
+  echo "  -r, --recursive    Also process media files in sub-folders"
+  echo "      --out-dir DIR  Save default-named outputs in DIR"
+  echo "      --hwaccel K    GPU encoding: auto (default), off, nvenc, videotoolbox or qsv"
   echo ""
-  echo "Available Modules (run without arguments to see interactive menu):"
-  for ((j=0; j<${#MODULE_NAMES[@]}; j++)); do
-    echo "  - ${MODULE_NAMES[$j]}"
+  echo "Every command also accepts --input / --output as aliases of -i / -o."
+  echo ""
+  echo "Commands:"
+  for ((j=0; j<${#MODULE_CMDS[@]}; j++)); do
+    printf "  %-18s %s\n" "${MODULE_CMDS[$j]}" "${MODULE_DESCS[$j]}"
   done
   echo ""
-  echo "To use a specific module in headless mode, execute it directly from the modules/ folder."
-  echo "Example: ./modules/remove_audio.sh -i input.mp4"
+  echo "Built-in Commands:"
+  echo "  watch             Watch a directory and auto-process new files"
+  echo "  run-job           Execute a multi-step job file"
+  echo "  preset            Save/load/run/list/delete flag presets"
+  echo "  config            Show or set configuration values"
+  echo "  history           Show recent operations (--rerun N, --clear)"
+  echo "  doctor            Check dependencies and show how to install what is missing"
+  echo ""
+  echo "Run 'video-tools <command> --help' for command-specific options."
+  echo "Run 'video-tools' without arguments for the interactive menu."
 }
 
-# Parse top-level arguments
-if [[ "$1" == "-h" || "$1" == "--help" ]]; then
-  show_usage
-  exit 0
+function handle_preset_command() {
+  local action="$1"
+  shift
+  case "$action" in
+    save)
+      local name="$1"; shift
+      [ -z "$name" ] && { echo "Usage: video-tools preset save <name> [args...]" >&2; exit 1; }
+      preset_save "$name" "$@"
+      ;;
+    load)
+      local name="$1"
+      [ -z "$name" ] && { echo "Usage: video-tools preset load <name>" >&2; exit 1; }
+      preset_load "$name"
+      ;;
+    run)
+      # video-tools preset run <name> <command> [extra args...]: the preset's saved
+      # flags are placed first, so extra args (for example -i) can follow.
+      local name="$1" cmd="$2"
+      [ -z "$name" ] || [ -z "$cmd" ] && { echo "Usage: video-tools preset run <name> <command> [extra args...]" >&2; exit 1; }
+      shift 2
+      local saved
+      saved=$(preset_load "$name") || exit 1
+      local -a preset_args=()
+      [ -n "$saved" ] && mapfile -t preset_args <<< "$saved"
+      exec "$VT_BIN" "$cmd" "${preset_args[@]}" "$@"
+      ;;
+    list) preset_list ;;
+    delete)
+      local name="$1"
+      [ -z "$name" ] && { echo "Usage: video-tools preset delete <name>" >&2; exit 1; }
+      preset_delete "$name"
+      ;;
+    *) echo "Usage: video-tools preset (save|load|run|list|delete) [args]" >&2; exit 1 ;;
+  esac
+}
+
+function handle_history_command() {
+  case "$1" in
+    ""|show) history_show ;;
+    --clear) history_clear ;;
+    --rerun)
+      local n="$2" saved
+      [[ "$n" =~ ^[0-9]+$ ]] || { echo "Usage: video-tools history --rerun <number>" >&2; exit 1; }
+      saved=$(history_args "$n") || die "History entry $n not found or cannot be re-run."
+      local -a hist_args
+      mapfile -t hist_args <<< "$saved"
+      log_info "Re-running: video-tools ${hist_args[*]}"
+      exec "$VT_BIN" "${hist_args[@]}"
+      ;;
+    *) echo "Usage: video-tools history [--rerun N | --clear]" >&2; exit 1 ;;
+  esac
+}
+
+# doctor: verify what video-tools needs and say how to install what is missing.
+function handle_doctor_command() {
+  local missing_required=0
+  local install_hint
+
+  case "$ENVIRONMENT" in
+    MACOS) install_hint="brew install ffmpeg bash coreutils" ;;
+    *)     install_hint="sudo apt install ffmpeg inotify-tools   (or your distribution's package manager)" ;;
+  esac
+
+  # report <status: ok|warn|fail> <label> <detail>
+  report() {
+    local tag
+    case "$1" in
+      ok)   tag="${GREEN}OK  ${NC}" ;;
+      warn) tag="${YELLOW}WARN${NC}" ;;
+      *)    tag="${RED}FAIL${NC}"; missing_required=1 ;;
+    esac
+    echo -e "  $tag  $(printf '%-22s' "$2") $3"
+  }
+
+  echo ""
+  echo -e "  ${BOLD}Video Tools ${VERSION} — environment check (${ENVIRONMENT})${NC}"
+  echo ""
+
+  # bash
+  if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )); then
+    report ok "bash" "$BASH_VERSION"
+  else
+    report fail "bash" "$BASH_VERSION (4.3 or newer required)"
+  fi
+
+  # ffmpeg / ffprobe
+  local tool ver
+  for tool in ffmpeg ffprobe; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      ver=$("$tool" -version 2>/dev/null | head -n 1 | cut -d' ' -f1-3)
+      report ok "$tool" "$ver"
+    else
+      report fail "$tool" "not found"
+    fi
+  done
+
+  if command -v ffmpeg >/dev/null 2>&1; then
+    local encoders filters
+    encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null)
+    filters=$(ffmpeg -hide_banner -filters 2>/dev/null)
+    [[ "$encoders" == *" libx264 "* ]] && report ok "encoder libx264" "compress, speed, convert-prores" \
+      || report fail "encoder libx264" "required by compress, speed and convert-prores"
+    [[ "$encoders" == *" aac "* ]] && report ok "encoder aac" "audio in compress and convert-prores" \
+      || report fail "encoder aac" "required for audio re-encoding"
+    [[ "$encoders" == *" libx265 "* ]] && report ok "encoder libx265" "compress --h265" \
+      || report warn "encoder libx265" "compress --h265 will not work"
+    [[ "$filters" == *" vidstabdetect "* ]] && report ok "filter vidstab" "stabilize" \
+      || report warn "filter vidstab" "stabilize needs an ffmpeg built with libvidstab"
+    [[ "$filters" == *" subtitles "* ]] && report ok "filter subtitles" "subtitles --burn" \
+      || report warn "filter subtitles" "subtitles --burn needs an ffmpeg built with libass"
+    [[ "$filters" == *" loudnorm "* ]] && report ok "filter loudnorm" "normalize-audio" \
+      || report warn "filter loudnorm" "normalize-audio needs a newer ffmpeg"
+    [[ "$encoders" == *" libwebp "* ]] && report ok "encoder libwebp" "gif --format webp" \
+      || report warn "encoder libwebp" "gif --format webp will not work"
+    # Hardware encoders: listed in the build is not enough, the hardware must really work
+    local hw_kind hw_found=0
+    for hw_kind in $VT_HW_KINDS; do
+      if [[ "$encoders" == *" h264_${hw_kind} "* ]]; then
+        hw_found=1
+        if vt_hw_probe "$hw_kind"; then
+          report ok "hardware $hw_kind" "usable: --hwaccel $hw_kind"
+        else
+          report warn "hardware $hw_kind" "built into ffmpeg but not usable on this machine"
+        fi
+      fi
+    done
+    [ "$hw_found" -eq 0 ] && report warn "hardware encoding" "this ffmpeg has no nvenc, videotoolbox or qsv encoder"
+  fi
+
+  # other tools
+  local shuffler="shuf"
+  [ "$ENVIRONMENT" = "MACOS" ] && shuffler="gshuf"
+  command -v "$shuffler" >/dev/null 2>&1 && report ok "$shuffler" "randomize" \
+    || report warn "$shuffler" "randomize needs it (macOS: brew install coreutils)"
+  command -v awk >/dev/null 2>&1 && report ok "awk" "time and size math" || report fail "awk" "required"
+  if command -v inotifywait >/dev/null 2>&1; then
+    report ok "inotifywait" "instant 'watch'"
+  else
+    report warn "inotifywait" "'watch' falls back to polling every 2s"
+  fi
+
+  # config directory
+  if mkdir -p "$CONFIG_DIR" 2>/dev/null && [ -w "$CONFIG_DIR" ]; then
+    report ok "config directory" "$CONFIG_DIR"
+  else
+    report warn "config directory" "$CONFIG_DIR is not writable (presets/history disabled)"
+  fi
+
+  echo ""
+  if [ "$missing_required" -eq 0 ]; then
+    echo -e "  ${GREEN}Everything required is in place.${NC}"
+  else
+    echo -e "  ${RED}Something required is missing.${NC} Try: $install_hint"
+  fi
+  echo ""
+  return "$missing_required"
+}
+
+function handle_config_command() {
+  local action="$1"
+  shift
+  case "$action" in
+    show) config_show ;;
+    set)
+      # An empty value is allowed: it clears the setting
+      [ $# -ge 2 ] && [ -n "$1" ] || { echo "Usage: video-tools config set <key> <value>   (use \"\" to clear a value)" >&2; exit 1; }
+      config_set "$1" "$2" && save_config
+      ;;
+    unset)
+      [ -n "$1" ] || { echo "Usage: video-tools config unset <key>" >&2; exit 1; }
+      config_set "$1" "" && save_config
+      ;;
+    *) config_show ;;
+  esac
+}
+
+function handle_watch_command() {
+  local module_cmd="$1"
+  shift
+  [ -z "$module_cmd" ] && { echo "Usage: video-tools watch <command> [args...]" >&2; exit 1; }
+  [ -n "${MODULE_COMMANDS[$module_cmd]}" ] || die "Unknown command for watch: $module_cmd (see: video-tools --help)"
+
+  local watch_dir="."
+  local watch_args=()
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -i) watch_dir="$2"; shift 2 ;;
+      *) watch_args+=("$1"); shift ;;
+    esac
+  done
+
+  watch_dir=$(fix_path_for_wsl "$watch_dir")
+  watch_dir=$(absolutize_path "$watch_dir")
+
+  if [ ! -d "$watch_dir" ]; then
+    die "Watch directory does not exist: $watch_dir"
+  fi
+
+  check_dependency "inotifywait" "optional"
+  local has_inotify=$?
+
+  log_info "Watching: $watch_dir"
+  log_info "Module: $module_cmd ${watch_args[*]}"
+  log_info "Waiting for new files... (Ctrl+C to stop)"
+  echo ""
+
+  # Files already seen or generated by watch itself: never processed again.
+  # Without this, a module output (saved next to the original) re-triggered the loop forever.
+  local -A watch_ignore=()
+  local f
+  for f in "$watch_dir"/*; do
+    [ -f "$f" ] && watch_ignore["$(basename "$f")"]=1
+  done
+
+  local state_file="$watch_dir/.watch_state"
+  [ "$has_inotify" -ne 0 ] && touch "$state_file" 2>/dev/null
+
+  while true; do
+    local new_file=""
+    if [ "$has_inotify" -eq 0 ]; then
+      new_file=$(inotifywait -q -e close_write,moved_to --format '%f' "$watch_dir" 2>/dev/null)
+    else
+      new_file=$(find "$watch_dir" -maxdepth 1 -type f ! -name '.watch_state' -newer "$state_file" 2>/dev/null | head -1)
+      new_file="$(basename "$new_file")"
+      [ -z "$new_file" ] && { sleep 2; continue; }
+      touch "$state_file" 2>/dev/null
+    fi
+
+    [ -z "$new_file" ] && { sleep 2; continue; }
+    [[ "$new_file" == .* ]] && continue
+    [ -n "${watch_ignore[$new_file]}" ] && continue
+
+    local full_path="$watch_dir/$new_file"
+    [ ! -f "$full_path" ] && continue
+
+    # Wait until the file stops growing (copy/download in progress)
+    local prev_size=-1 cur_size
+    cur_size=$(wc -c < "$full_path" 2>/dev/null | tr -d ' ')
+    while [ "$cur_size" != "$prev_size" ]; do
+      prev_size="$cur_size"
+      sleep 1
+      cur_size=$(wc -c < "$full_path" 2>/dev/null | tr -d ' ')
+    done
+
+    log_info "New file detected: $new_file"
+    watch_ignore["$new_file"]=1
+
+    local module_script="${MODULE_COMMANDS[$module_cmd]}"
+    if [ -z "$module_script" ]; then
+      log_error "Unknown module: $module_cmd"
+    else
+      (
+        source "$module_script"
+        module_run_args "${watch_args[@]}" -i "$full_path"
+      )
+      # Ignore every new file the module created
+      for f in "$watch_dir"/*; do
+        [ -f "$f" ] && watch_ignore["$(basename "$f")"]=1
+      done
+    fi
+    echo ""
+  done
+}
+
+function handle_run_job() {
+  local job_file="$1"
+  [ -z "$job_file" ] && { echo "Usage: video-tools run-job <file.yaml>" >&2; exit 1; }
+  [ ! -f "$job_file" ] && die "Job file not found: $job_file"
+
+  log_info "Running job: $job_file"
+  echo ""
+
+  local current_section=""
+  local job_module="" job_args=()
+  local line_num=0
+
+  while IFS= read -r line; do
+    ((line_num++))
+    local trimmed
+    trimmed=$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+
+    [ -z "$trimmed" ] && continue
+    [[ "$trimmed" == "#"* ]] && continue
+
+    if [[ "$trimmed" == -* ]]; then
+      [ -n "$job_module" ] && {
+        log_info "Running: video-tools $job_module ${job_args[*]}"
+        "$VT_BIN" "$job_module" "${job_args[@]}"
+        echo ""
+      }
+      job_module=$(echo "$trimmed" | sed 's/^- //')
+      job_args=()
+    elif [[ "$trimmed" == *":"* ]]; then
+      local jkey
+      jkey=$(echo "$trimmed" | cut -d: -f1 | sed 's/[[:space:]]//g')
+      local jval
+      jval=$(echo "$trimmed" | cut -d: -f2- | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      [ -n "$jval" ] && job_args+=("--$jkey" "$jval")
+    fi
+  done < "$job_file"
+
+  [ -n "$job_module" ] && {
+    log_info "Running: video-tools $job_module ${job_args[*]}"
+    "$VT_BIN" "$job_module" "${job_args[@]}"
+  }
+
+  log_success "Job completed: $job_file"
+}
+
+# ── Parse global flags & subcommand ──────────────────────────────────────────
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -v|--verbose)   VERBOSE=1; shift ;;
+    -q|--quiet)     QUIET=1; shift ;;
+    --no-color)     NO_COLOR=1; shift ;;
+    --dry-run)      DRY_RUN=1; shift ;;
+    --json)         JSON_MODE=1; shift ;;
+    --pipe)         PIPE_MODE=1; VT_LOG_FD=2; shift ;;
+    --parallel)
+      [[ "$2" =~ ^[0-9]+$ ]] || { echo -e "${RED}[ERROR] --parallel needs a number (got '${2:-}')${NC}" >&2; exit 2; }
+      PARALLEL_JOBS="$2"; HIST_GLOBALS+=(--parallel "$2"); shift 2 ;;
+    --hwaccel)
+      case "$2" in off|auto|nvenc|videotoolbox|qsv) ;; *) echo -e "${RED}[ERROR] --hwaccel needs off, auto, nvenc, videotoolbox or qsv (got '${2:-}')${NC}" >&2; exit 2 ;; esac
+      VT_HWACCEL="$2"; VT_HWACCEL_EXPLICIT=1; HIST_GLOBALS+=(--hwaccel "$2"); shift 2 ;;
+    --force)        VT_FORCE=1; export VT_FORCE; HIST_GLOBALS+=(--force); shift ;;
+    -r|--recursive) VT_RECURSIVE=1; export VT_RECURSIVE; HIST_GLOBALS+=(-r); shift ;;
+    --out-dir)
+      [ -n "$2" ] || { echo -e "${RED}[ERROR] --out-dir needs a directory${NC}" >&2; exit 2; }
+      CONFIG_OUTPUT_DIR="$2"; HIST_GLOBALS+=(--out-dir "$2"); shift 2 ;;
+    -V|--version)   show_version; exit 0 ;;
+    -h|--help)      show_help; exit 0 ;;
+    --)             shift; REMAINING_ARGS+=("$@"); break ;;
+    -*)
+      echo -e "${RED}[ERROR] Unknown global option: $1${NC}" >&2
+      echo "Run 'video-tools --help' for usage." >&2
+      exit 2 ;;
+    *)
+      SUBCOMMAND="$1"
+      shift
+      REMAINING_ARGS=("$@")
+      break ;;
+  esac
+done
+
+apply_color_mode
+
+# ── Built-in subcommands (before interactive menu) ────────────────────────────
+
+if [ "$SUBCOMMAND" = "preset" ]; then
+  handle_preset_command "${REMAINING_ARGS[@]}"
+  exit $?
 fi
 
-function show_menu() {
-  echo -e "\n${BLUE}=== Video Tools (${ENVIRONMENT}) ===${NC}"
-  for ((j=0; j<${#MODULE_NAMES[@]}; j++)); do
-    echo -e "${GREEN}$((j+1)))${NC} ${MODULE_NAMES[$j]} - ${MODULE_DESCS[$j]}"
-  done
-  echo -e "${GREEN}$(( ${#MODULE_NAMES[@]} + 1 )))${NC} Exit"
-}
+if [ "$SUBCOMMAND" = "config" ]; then
+  handle_config_command "${REMAINING_ARGS[@]}"
+  exit $?
+fi
 
-while true; do
-  show_menu
-  read -rp "Option: " option
-  
-  if [[ "$option" =~ ^[0-9]+$ ]]; then
-      if [ "$option" -le "${#MODULE_NAMES[@]}" ] && [ "$option" -gt 0 ]; then
-          idx=$((option-1))
-          script="${MODULE_FILES[$idx]}"
-          
-          (
-            source "$script"
-            module_run
-          )
-          
-      elif [ "$option" -eq "$(( ${#MODULE_NAMES[@]} + 1 ))" ]; then
-          echo "Exiting..."
-          exit 0
-      else
-          log_error "Invalid option"
-      fi
-  else
-      log_error "Please enter a number."
+if [ "$SUBCOMMAND" = "history" ]; then
+  handle_history_command "${REMAINING_ARGS[@]}"
+  exit $?
+fi
+
+if [ "$SUBCOMMAND" = "doctor" ]; then
+  handle_doctor_command
+  exit $?
+fi
+
+if [ "$SUBCOMMAND" = "watch" ]; then
+  handle_watch_command "${REMAINING_ARGS[@]}"
+  exit $?
+fi
+
+if [ "$SUBCOMMAND" = "run-job" ]; then
+  handle_run_job "${REMAINING_ARGS[@]}"
+  exit $?
+fi
+
+# ── Interactive menu (no subcommand) ─────────────────────────────────────────
+
+if [ -z "$SUBCOMMAND" ]; then
+  source "$PROJECT_ROOT/lib/queue.sh" 2>/dev/null
+
+  tui_run
+  exit $?
+fi
+
+# ── Pipe input handling ─────────────────────────────────────────────────────
+
+if [ "$PIPE_MODE" -eq 1 ] && [ ! -t 0 ]; then
+  read -r PIPED_INPUT
+  if [ -n "$PIPED_INPUT" ] && [ -e "$PIPED_INPUT" ]; then
+    REMAINING_ARGS+=(-i "$PIPED_INPUT")
   fi
-  echo "-------------------------------"
+fi
+
+# ── Subcommand routing ──────────────────────────────────────────────────────
+
+if [ -z "${MODULE_COMMANDS[$SUBCOMMAND]}" ]; then
+  echo -e "${RED}[ERROR] Unknown command: $SUBCOMMAND${NC}" >&2
+  echo "Run 'video-tools --help' for available commands." >&2
+  exit 2
+fi
+
+# Hardware encoding. An explicit kind is checked now (a clear error if it does not work here). "auto",
+# the default, is decided lazily the first time an encoder is needed, so commands that never re-encode
+# pay nothing. VT_HW_KIND unset = not decided yet; set (even empty) = decided.
+unset VT_HW_KIND VT_HW_AUTO
+VT_HW_CACHE=""
+case "$VT_HWACCEL" in
+  auto)
+    VT_HW_AUTO=1
+    vt_mktemp; VT_HW_CACHE="$REPLY"
+    : > "$VT_HW_CACHE"
+    ;;
+  off|"") VT_HW_KIND=""; export VT_HW_KIND ;;
+  *) vt_resolve_hwaccel "$VT_HWACCEL" ;;
+esac
+
+# Long aliases: --input/--output (also --input=x) behave like -i/-o in every module
+_aliased=()
+for _a in "${REMAINING_ARGS[@]}"; do
+  case "$_a" in
+    --input)    _aliased+=("-i") ;;
+    --output)   _aliased+=("-o") ;;
+    --input=*)  _aliased+=("-i" "${_a#--input=}") ;;
+    --output=*) _aliased+=("-o" "${_a#--output=}") ;;
+    *)          _aliased+=("$_a") ;;
+  esac
 done
+REMAINING_ARGS=("${_aliased[@]}")
+unset _aliased _a
+
+source "${MODULE_COMMANDS[$SUBCOMMAND]}"
+module_run_args "${REMAINING_ARGS[@]}"
+_rc=$?
+
+# Remember successful real runs so they can be replayed with: video-tools history --rerun N
+if [ "$_rc" -eq 0 ] && [ "$DRY_RUN" != "1" ] && [ "${#REMAINING_ARGS[@]}" -gt 0 ]; then
+  history_add "${HIST_GLOBALS[@]}" "$SUBCOMMAND" "${REMAINING_ARGS[@]}"
+fi
+exit "$_rc"
