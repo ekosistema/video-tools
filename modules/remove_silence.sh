@@ -100,20 +100,27 @@ function remove_silence_single_file() {
         return 1
     fi
 
-    # select/aselect keep only the wanted time ranges; setpts/asetpts close the gaps
-    local expr="" seg
+    # select keeps only the wanted time ranges of the picture and setpts closes the gaps. Audio goes through
+    # asplit/atrim/concat instead of aselect: aselect does nothing in some ffmpeg 8.0 builds (Ubuntu's 8.0.1),
+    # which left the audio at full length and out of sync.
+    local expr="" seg afilter="" alabels="" i=0 n="${#segments[@]}" splits=""
     for seg in "${segments[@]}"; do
         expr+="${expr:+ + }between(t,${seg% *},${seg#* })"
+        splits+="[s$i]"
+        afilter+=";[s$i]atrim=start=${seg% *}:end=${seg#* },asetpts=PTS-STARTPTS[a$i]"
+        alabels+="[a$i]"
+        i=$((i + 1))
     done
     expr="${expr// /}"
+    afilter="[0:a:0]asplit=${n}${splits}${afilter};${alabels}concat=n=${n}:v=0:a=1[aout]"
 
     local kept
     kept=$(printf '%s\n' "${segments[@]}" | awk '{ t += $2 - $1 } END { printf "%.1f", t }')
     log_info "Cutting $cuts silent section(s): keeping ${kept}s of ${duration}s."
 
     if ! run_ffmpeg -p "$input_path" "$output_path" -i "$input_path" \
-        -vf "select='${expr}',setpts=N/FRAME_RATE/TB" -af "aselect='${expr}',asetpts=N/SR/TB" \
-        $(vt_venc h264 18 fast) -c:a aac -b:a 192k; then
+        -filter_complex "$afilter" -vf "select='${expr}',setpts=N/FRAME_RATE/TB" \
+        -map "0:v:0?" -map "[aout]" $(vt_venc h264 18 fast) -c:a aac -b:a 192k; then
         log_error "Removing silence failed for $base_name."
         return 1
     fi
