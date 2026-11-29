@@ -82,7 +82,7 @@ for_each_hostile() {
 @test "hostile names: merge builds a valid concat list from them" {
     cp clip.mp4 "it's a.mp4"
     cp clip.mp4 'b "q" $(touch PWNED).mp4'
-    cp clip.mp4 -- '-lead.mp4'
+    cp -- clip.mp4 '-lead.mp4'
     run vt merge -i "it's a.mp4" -i 'b "q" $(touch PWNED).mp4' -i ./-lead.mp4 -o merged.mp4
     [ "$status" -eq 0 ]
     [ ! -e PWNED ]
