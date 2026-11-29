@@ -1,5 +1,7 @@
 # Contributing to Video Tools
 
+Thanks for helping. By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Found a bug or have an idea? Open an [issue](https://github.com/ekosistema/video-tools/issues/new/choose) first for anything bigger than a small fix. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+
 ## Project Structure
 
 ```
@@ -23,6 +25,8 @@ video-tools/
 ├── VERSION                  # Current version
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SUPPORT.md
 └── SECURITY.md
 ```
 
@@ -31,7 +35,7 @@ video-tools/
 ```bash
 git clone https://github.com/ekosistema/video-tools.git
 cd video-tools
-chmod +x bin/video-tools modules/*.sh
+bin/video-tools doctor     # checks bash and ffmpeg
 ```
 
 No build step required — it's pure Bash.
@@ -39,7 +43,7 @@ No build step required — it's pure Bash.
 ## Code Conventions
 
 ### Style
-- `#!/bin/bash` shebang. Bash 4.3+ is required (associative arrays, namerefs, `wait -n`); on macOS run `brew install bash`.
+- `#!/usr/bin/env bash` shebang. Bash 4.3+ is required (associative arrays, namerefs, `wait -n`); on macOS run `brew install bash`.
 - Everything in the repo (comments, messages, test names) is written in English.
 - Functions: `function name() { ... }` with 2-space indentation.
 - Variables: lowercase with underscores for locals, UPPERCASE for exports.
@@ -103,9 +107,9 @@ bats tests/bats/
 ## Pull Request Process
 
 1. Run `bats tests/bats/` and ensure all tests pass.
-2. Run `bash -n` on all modified files (syntax check).
+2. Run `bash -n` on all modified files (syntax check), and `shellcheck` if you have it.
 3. Update `CHANGELOG.md` with your changes.
-4. Open a PR with a clear description of the change and its motivation.
+4. Open a PR; the template lists the checklist. Describe the change and its motivation.
 
 ## Releasing
 

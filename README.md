@@ -341,7 +341,7 @@ The suite runs real `ffmpeg` jobs on generated clips and checks the results (dur
 
 ## 🤝 Contributing
 
-Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, keep the test suite green, and report security issues privately as described in [SECURITY.md](SECURITY.md). The release history is in [CHANGELOG.md](CHANGELOG.md).
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, follow the [Code of Conduct](CODE_OF_CONDUCT.md), keep the test suite green, and report security issues privately as described in [SECURITY.md](SECURITY.md). For help, see [SUPPORT.md](SUPPORT.md). The release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## 📄 License
 

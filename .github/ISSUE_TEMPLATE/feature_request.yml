@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a new command or option
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The job you are trying to get done, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: How you imagine it (command name, options, example). The equivalent `ffmpeg` command helps a lot.
